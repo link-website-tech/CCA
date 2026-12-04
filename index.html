@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lập Code 100 — Nền tảng học lập trình HTML chuẩn mực</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="ambient-backdrop" aria-hidden="true">
+    <div class="light-field light-field-primary"></div>
+    <div class="light-field light-field-secondary"></div>
+  </div>
+
+  <header class="top-bar glass-surface">
+    <div class="container top-bar-inner">
+      <div class="brand">
+        <span class="brand-name">Lập Code 100</span>
+        <span class="brand-sub">Lộ trình HTML 60 bài chuẩn mực</span>
+      </div>
+
+      <nav class="main-nav" aria-label="Điều hướng chính">
+        <button type="button" class="nav-btn active" data-view="dashboard">Tổng quan</button>
+        <button type="button" class="nav-btn" data-view="curriculum">Chương trình học</button>
+        <button type="button" class="nav-btn" data-view="exam">Kiểm tra Task</button>
+        <button type="button" class="nav-btn" data-view="account">Tài khoản</button>
+      </nav>
+
+      <div class="status-strip" id="headerStats">
+        <div class="stat-pill">
+          <span class="stat-label">Streak</span>
+          <strong class="stat-value" id="statStreak">0 ngày</strong>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">Gems</span>
+          <strong class="stat-value" id="statGems">0</strong>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">Tiến độ</span>
+          <strong class="stat-value" id="statProgress">0/60</strong>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <div id="globalNotice" class="notice-banner glass-surface hidden" role="status"></div>
+
+    <!-- KHU VỰC XÁC THỰC TÀI KHOẢN -->
+    <section id="authSection" class="auth-wrapper">
+      <div class="glass-panel auth-card">
+        <div class="auth-header">
+          <h1>Đăng nhập hệ thống học tập</h1>
+          <p>Đồng bộ tiến độ 60 bài học HTML, chuỗi ngày học (Streak) và điểm thưởng (Gems) trực tiếp trên tài khoản của bạn.</p>
+        </div>
+
+        <div class="auth-tabs" role="tablist">
+          <button type="button" class="tab-btn active" data-auth-tab="login">Đăng nhập</button>
+          <button type="button" class="tab-btn" data-auth-tab="register">Đăng ký</button>
+          <button type="button" class="tab-btn" data-auth-tab="reset">Khôi phục mật khẩu</button>
+        </div>
+
+        <!-- Form Đăng nhập -->
+        <form id="loginForm" class="auth-form">
+          <div class="form-group">
+            <label for="loginEmail">Địa chỉ Email</label>
+            <input type="email" id="loginEmail" required placeholder="hocvien@example.com" autocomplete="email">
+          </div>
+          <div class="form-group">
+            <label for="loginPassword">Mật khẩu</label>
+            <input type="password" id="loginPassword" required placeholder="Nhập mật khẩu" autocomplete="current-password">
+          </div>
+          <button type="submit" class="btn btn-primary btn-full">Đăng nhập bằng Email</button>
+        </form>
+
+        <!-- Form Đăng ký -->
+        <form id="registerForm" class="auth-form hidden">
+          <div class="form-group">
+            <label for="registerName">Họ và tên hiển thị</label>
+            <input type="text" id="registerName" required placeholder="Nguyễn Văn A" autocomplete="name">
+          </div>
+          <div class="form-group">
+            <label for="registerEmail">Địa chỉ Email</label>
+            <input type="email" id="registerEmail" required placeholder="hocvien@example.com" autocomplete="email">
+          </div>
+          <div class="form-group">
+            <label for="registerPassword">Mật khẩu (tối thiểu 6 ký tự)</label>
+            <input type="password" id="registerPassword" minlength="6" required placeholder="Tạo mật khẩu mới" autocomplete="new-password">
+          </div>
+          <button type="submit" class="btn btn-primary btn-full">Tạo tài khoản mới</button>
+        </form>
+
+        <!-- Form Khôi phục mật khẩu -->
+        <form id="resetForm" class="auth-form hidden">
+          <div class="form-group">
+            <label for="resetEmail">Email đã đăng ký</label>
+            <input type="email" id="resetEmail" required placeholder="hocvien@example.com" autocomplete="email">
+          </div>
+          <button type="submit" class="btn btn-primary btn-full">Gửi liên kết đặt lại mật khẩu</button>
+        </form>
+
+        <div class="divider"><span>Hoặc tiếp tục với nhà cung cấp xác thực</span></div>
+
+        <div class="oauth-grid">
+          <button type="button" class="btn btn-glass oauth-btn" data-provider="google">Google</button>
+          <button type="button" class="btn btn-glass oauth-btn" data-provider="facebook">Facebook</button>
+          <button type="button" class="btn btn-glass oauth-btn" data-provider="azure">Microsoft</button>
+          <button type="button" class="btn btn-glass oauth-btn" data-provider="apple">Apple</button>
+        </div>
+
+        <p class="auth-footnote" id="configWarningText">
+          Lưu ý: Các phương thức OAuth yêu cầu bật Provider tương ứng trong bảng điều khiển Supabase của bạn.
+        </p>
+      </div>
+    </section>
+
+    <!-- KHU VỰC ỨNG DỤNG CHÍNH SAU KHI ĐĂNG NHẬP -->
+    <div id="appWorkspace" class="hidden">
+      <!-- 1. TỔNG QUAN -->
+      <section id="view-dashboard" class="view-section">
+        <div class="glass-panel section-header">
+          <div>
+            <h1 id="welcomeHeading">Xin chào, Học viên</h1>
+            <p id="welcomeSubtext">Theo dõi tiến độ thực tế và tiếp tục lộ trình làm chủ HTML.</p>
+          </div>
+          <button type="button" class="btn btn-primary" id="continueStudyBtn">Học bài tiếp theo</button>
+        </div>
+
+        <div class="metrics-grid">
+          <article class="glass-panel metric-card">
+            <span class="metric-title">Chuỗi ngày học liên tiếp</span>
+            <div class="metric-number" id="dashStreak">0 ngày</div>
+            <p class="metric-desc" id="dashLastStudy">Chưa ghi nhận ngày học nào.</p>
+          </article>
+
+          <article class="glass-panel metric-card">
+            <span class="metric-title">Kho báu Gems tích lũy</span>
+            <div class="metric-number" id="dashGems">0 Gems</div>
+            <p class="metric-desc">Nhận 10 Gems mỗi bài hoàn thành và 50 Gems mỗi kỳ kiểm tra Task.</p>
+          </article>
+
+          <article class="glass-panel metric-card">
+            <span class="metric-title">Bài học đã hoàn thành</span>
+            <div class="metric-number" id="dashCompletedCount">0 / 60</div>
+            <div class="progress-track" aria-label="Thanh tiến độ tổng thể">
+              <div class="progress-fill" id="dashProgressBar" style="width: 0%;"></div>
+            </div>
+          </article>
+
+          <article class="glass-panel metric-card">
+            <span class="metric-title">Chứng nhận Task đã đạt</span>
+            <div class="metric-number" id="dashTasksCount">0 / 4 Task</div>
+            <p class="metric-desc" id="dashTaskSummary">Hoàn thành bài 1–15 để mở khóa kiểm tra Task 1.</p>
+          </article>
+        </div>
+
+        <div class="glass-panel">
+          <div class="panel-title-row">
+            <h2>Lộ trình 4 Task tích lũy kiến thức</h2>
+          </div>
+          <div class="tasks-overview-grid" id="tasksOverviewGrid"></div>
+        </div>
+
+        <div class="glass-panel">
+          <div class="panel-title-row">
+            <h2>Danh sách bài học đã hoàn thành</h2>
+          </div>
+          <div id="completedHistoryList" class="completed-list">
+            <p class="muted-text">Chưa có bài học nào được hoàn thành.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. CHƯƠNG TRÌNH HỌC & PHÒNG HỌC BÀI -->
+      <section id="view-curriculum" class="view-section hidden">
+        <div class="curriculum-layout">
+          <aside class="glass-panel sidebar-lessons">
+            <div class="sidebar-top">
+              <h2>60 Bài học HTML</h2>
+              <div class="task-filter-bar" id="taskFilterBar">
+                <button type="button" class="filter-btn active" data-task-filter="all">Tất cả</button>
+                <button type="button" class="filter-btn" data-task-filter="1">Task 1</button>
+                <button type="button" class="filter-btn" data-task-filter="2">Task 2</button>
+                <button type="button" class="filter-btn" data-task-filter="3">Task 3</button>
+                <button type="button" class="filter-btn" data-task-filter="4">Task 4</button>
+              </div>
+            </div>
+            <ul class="lesson-list" id="lessonSidebarList"></ul>
+          </aside>
+
+          <article class="glass-panel lesson-reader" id="lessonReader">
+            <div class="lesson-meta">
+              <span class="badge" id="lessonTaskBadge">Task 1</span>
+              <span class="badge" id="lessonStatusBadge">Chưa hoàn thành</span>
+            </div>
+            <h1 id="lessonTitle">Đang tải nội dung bài học...</h1>
+
+            <div class="lesson-block">
+              <h2>1. Giải thích lý thuyết</h2>
+              <div id="lessonExplanation" class="prose-content"></div>
+            </div>
+
+            <div class="lesson-block">
+              <h2>2. Ví dụ mã nguồn chuẩn</h2>
+              <pre class="code-box"><code id="lessonExampleCode"></code></pre>
+              <div class="preview-wrapper">
+                <div class="preview-header">Kết quả hiển thị trực quan</div>
+                <iframe id="lessonExampleFrame" class="preview-frame" title="Kết quả minh họa ví dụ" sandbox="allow-same-origin"></iframe>
+              </div>
+            </div>
+
+            <div class="lesson-block">
+              <h2>3. Bài tập thực hành trực tiếp</h2>
+              <p id="lessonPracticePrompt" class="practice-prompt"></p>
+              <div class="editor-grid">
+                <div class="editor-pane">
+                  <label for="practiceEditor" class="pane-label">Trình soạn thảo HTML của bạn</label>
+                  <textarea id="practiceEditor" class="code-textarea" spellcheck="false"></textarea>
+                  <div class="editor-actions">
+                    <button type="button" class="btn btn-glass" id="runPracticeBtn">Chạy thử kết quả</button>
+                    <button type="button" class="btn btn-glass" id="resetPracticeBtn">Khôi phục mã gốc</button>
+                  </div>
+                </div>
+                <div class="editor-pane">
+                  <span class="pane-label">Kết quả thực thi thực tế</span>
+                  <iframe id="practiceOutputFrame" class="preview-frame" title="Kết quả bài tập thực hành" sandbox="allow-same-origin"></iframe>
+                </div>
+              </div>
+              <div id="practiceFeedback" class="feedback-box hidden"></div>
+            </div>
+
+            <div class="lesson-block">
+              <h2>4. Câu hỏi kiểm tra hiểu bài</h2>
+              <p id="lessonQuizQuestion" class="quiz-question"></p>
+              <div id="lessonQuizOptions" class="quiz-options"></div>
+            </div>
+
+            <div class="lesson-footer-actions">
+              <button type="button" class="btn btn-glass" id="prevLessonBtn">Bài trước</button>
+              <button type="button" class="btn btn-primary" id="submitLessonBtn">Kiểm tra & Hoàn thành bài học</button>
+              <button type="button" class="btn btn-glass" id="nextLessonBtn">Bài tiếp theo</button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- 3. KIỂM TRA TỔNG HỢP TASK 1-4 -->
+      <section id="view-exam" class="view-section hidden">
+        <div class="glass-panel section-header">
+          <div>
+            <h1>Hệ thống kiểm tra tích lũy theo Task</h1>
+            <p>Mỗi bài kiểm tra tổng hợp kiến thức từ Bài 1 đến hết phạm vi của Task tương ứng. Đạt tối thiểu 80% để mở khóa Task tiếp theo.</p>
+          </div>
+        </div>
+
+        <div class="exam-selector-grid" id="examSelectorGrid"></div>
+
+        <div id="examWorkspace" class="glass-panel hidden">
+          <div class="exam-top-bar">
+            <div>
+              <h2 id="activeExamTitle">Bài kiểm tra Task</h2>
+              <p id="activeExamScope">Phạm vi kiến thức</p>
+            </div>
+            <button type="button" class="btn btn-glass" id="closeExamBtn">Đóng bài kiểm tra</button>
+          </div>
+
+          <form id="examForm" class="exam-questions-container"></form>
+
+          <div class="exam-submit-bar">
+            <button type="button" class="btn btn-primary" id="submitExamBtn">Nộp bài kiểm tra</button>
+          </div>
+          <div id="examResultBox" class="feedback-box hidden"></div>
+        </div>
+      </section>
+
+      <!-- 4. QUẢN LÝ TÀI KHOẢN -->
+      <section id="view-account" class="view-section hidden">
+        <div class="glass-panel account-panel">
+          <h1>Quản lý tài khoản học viên</h1>
+          <div class="account-info-grid">
+            <div class="info-item">
+              <span class="info-label">Mã định danh (User ID)</span>
+              <code id="accUserId" class="mono-text">—</code>
+            </div>
+            <div class="info-item">
+              <span class="info-label">Email đăng nhập</span>
+              <strong id="accEmail">—</strong>
+            </div>
+            <div class="info-item">
+              <span class="info-label">Phương thức xác thực</span>
+              <span id="accProvider">—</span>
+            </div>
+          </div>
+
+          <form id="updateProfileForm" class="profile-form">
+            <div class="form-group">
+              <label for="accDisplayName">Tên hiển thị trên hệ thống</label>
+              <input type="text" id="accDisplayName" required>
+            </div>
+            <button type="submit" class="btn btn-primary">Lưu thay đổi thông tin</button>
+          </form>
+
+          <form id="updatePasswordForm" class="profile-form">
+            <div class="form-group">
+              <label for="newAccountPassword">Đổi mật khẩu mới (tối thiểu 6 ký tự)</label>
+              <input type="password" id="newAccountPassword" minlength="6" required placeholder="Nhập mật khẩu mới">
+            </div>
+            <button type="submit" class="btn btn-glass">Cập nhật mật khẩu</button>
+          </form>
+
+          <div class="account-danger-zone">
+            <button type="button" class="btn btn-danger" id="logoutBtn">Đăng xuất khỏi tài khoản</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="lessons-part1.js"></script>
+  <script src="lessons-part2.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
