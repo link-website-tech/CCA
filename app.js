@@ -1,6 +1,8 @@
 (() => {
   'use strict';
 
+  const STORAGE_KEY = 'lapcode100_local_progress_v1';
+
   const ALL_LESSONS = [
     ...(Array.isArray(window.LESSONS_PART_1) ? window.LESSONS_PART_1 : []),
     ...(Array.isArray(window.LESSONS_PART_2) ? window.LESSONS_PART_2 : [])
@@ -41,32 +43,85 @@
     }
   ];
 
-  const state = {
-    supabase: null,
-    isConfigured: false,
-    user: null,
-    profile: {
+  function getTodayVnDate() {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).formatToParts(new Date());
+    const y = parts.find((p) => p.type === 'year')?.value || '2026';
+    const m = parts.find((p) => p.type === 'month')?.value || '01';
+    const d = parts.find((p) => p.type === 'day')?.value || '01';
+    return `${y}-${m}-${d}`;
+  }
+
+  function getYesterdayDateStr(dateStr) {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    dt.setUTCDate(dt.getUTCDate() - 1);
+    return dt.toISOString().slice(0, 10);
+  }
+
+  function loadLocalState() {
+    const fallback = {
       display_name: 'Học viên',
       streak: 0,
       last_study_date: null,
       gems: 0,
       completed_lessons: [],
-      passed_tasks: []
-    },
+      passed_tasks: [],
+      rewarded_keys: []
+    };
+
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) return fallback;
+      const parsed = JSON.parse(raw);
+      return {
+        display_name: typeof parsed.display_name === 'string' && parsed.display_name.trim()
+          ? parsed.display_name.trim()
+          : 'Học viên',
+        streak: Number(parsed.streak) || 0,
+        last_study_date: parsed.last_study_date || null,
+        gems: Number(parsed.gems) || 0,
+        completed_lessons: Array.isArray(parsed.completed_lessons)
+          ? parsed.completed_lessons.map(Number).filter(Boolean)
+          : [],
+        passed_tasks: Array.isArray(parsed.passed_tasks)
+          ? parsed.passed_tasks.map(Number).filter(Boolean)
+          : [],
+        rewarded_keys: Array.isArray(parsed.rewarded_keys)
+          ? parsed.rewarded_keys.map(String)
+          : []
+      };
+    } catch (_err) {
+      return fallback;
+    }
+  }
+
+  function saveLocalState(profileObj) {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(profileObj));
+    } catch (_err) {
+      // Bỏ qua nếu trình duyệt chặn lưu trữ cục bộ
+    }
+  }
+
+  const state = {
+    profile: loadLocalState(),
     currentView: 'dashboard',
     taskFilter: 'all',
     currentLessonId: 1,
     selectedQuizOption: null,
     activeExamTaskId: null,
-    activeExamQuestions: [],
-    isSubmitting: false
+    activeExamQuestions: []
   };
 
   const els = {
     globalNotice: document.getElementById('globalNotice'),
     authSection: document.getElementById('authSection'),
     appWorkspace: document.getElementById('appWorkspace'),
-    configWarningText: document.getElementById('configWarningText'),
     navButtons: [...document.querySelectorAll('.nav-btn')],
     views: {
       dashboard: document.getElementById('view-dashboard'),
@@ -77,17 +132,6 @@
     statStreak: document.getElementById('statStreak'),
     statGems: document.getElementById('statGems'),
     statProgress: document.getElementById('statProgress'),
-    authTabs: [...document.querySelectorAll('[data-auth-tab]')],
-    loginForm: document.getElementById('loginForm'),
-    registerForm: document.getElementById('registerForm'),
-    resetForm: document.getElementById('resetForm'),
-    loginEmail: document.getElementById('loginEmail'),
-    loginPassword: document.getElementById('loginPassword'),
-    registerName: document.getElementById('registerName'),
-    registerEmail: document.getElementById('registerEmail'),
-    registerPassword: document.getElementById('registerPassword'),
-    resetEmail: document.getElementById('resetEmail'),
-    oauthButtons: [...document.querySelectorAll('.oauth-btn')],
     welcomeHeading: document.getElementById('welcomeHeading'),
     welcomeSubtext: document.getElementById('welcomeSubtext'),
     continueStudyBtn: document.getElementById('continueStudyBtn'),
@@ -159,7 +203,7 @@
 
   function renderIframeHtml(iframeEl, htmlSnippet) {
     if (!iframeEl) return;
-    const safeDoc = `<!DOCTYPE html>
+    iframeEl.srcdoc = `<!DOCTYPE html>
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
@@ -181,17 +225,41 @@
 </head>
 <body>${htmlSnippet}</body>
 </html>`;
-    iframeEl.srcdoc = safeDoc;
+  }
+
+  function applyDailyStreakAndReward(rewardKey, rewardAmount) {
+    const today = getTodayVnDate();
+    const yesterday = getYesterdayDateStr(today);
+
+    if (!state.profile.last_study_date) {
+      state.profile.streak = 1;
+    } else if (state.profile.last_study_date === today) {
+      state.profile.streak = Math.max(1, Number(state.profile.streak) || 1);
+    } else if (state.profile.last_study_date === yesterday) {
+      state.profile.streak = (Number(state.profile.streak) || 0) + 1;
+    } else {
+      state.profile.streak = 1;
+    }
+    state.profile.last_study_date = today;
+
+    const rewardedSet = new Set(state.profile.rewarded_keys || []);
+    let added = 0;
+    if (!rewardedSet.has(rewardKey)) {
+      rewardedSet.add(rewardKey);
+      state.profile.rewarded_keys = [...rewardedSet];
+      state.profile.gems = (Number(state.profile.gems) || 0) + rewardAmount;
+      added = rewardAmount;
+    }
+
+    saveLocalState(state.profile);
+    return added;
   }
 
   function isLessonUnlocked(lessonId) {
     if (lessonId <= 1) return true;
-    const prevLesson = ALL_LESSONS.find((l) => l.id === lessonId - 1);
-    if (!prevLesson) return false;
     const completed = new Set(state.profile.completed_lessons || []);
     if (!completed.has(lessonId - 1)) return false;
 
-    // Nếu lessonId là bài đầu tiên của một Task mới (16, 31, 46), yêu cầu đã vượt qua kỳ kiểm tra Task trước đó
     if (lessonId === 16) return (state.profile.passed_tasks || []).includes(1);
     if (lessonId === 31) return (state.profile.passed_tasks || []).includes(2);
     if (lessonId === 46) return (state.profile.passed_tasks || []).includes(3);
@@ -217,10 +285,6 @@
   }
 
   function switchView(viewName) {
-    if (!state.user && viewName !== 'dashboard') {
-      showNotice('Vui lòng đăng nhập để sử dụng đầy đủ khu vực học tập và đồng bộ dữ liệu.', 'error');
-      return;
-    }
     state.currentView = viewName;
     els.navButtons.forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.view === viewName);
@@ -230,85 +294,10 @@
       section.classList.toggle('hidden', key !== viewName);
     });
 
-    if (state.user) {
-      if (viewName === 'dashboard') renderDashboard();
-      if (viewName === 'curriculum') renderCurriculum();
-      if (viewName === 'exam') renderExamSelector();
-      if (viewName === 'account') renderAccountPanel();
-    }
-  }
-
-  function initSupabase() {
-    const cfg = window.LAPCODE_CONFIG || {};
-    const validUrl = typeof cfg.SUPABASE_URL === 'string'
-      && cfg.SUPABASE_URL.startsWith('https://')
-      && !cfg.SUPABASE_URL.includes('YOUR_PROJECT_ID');
-    const validKey = typeof cfg.SUPABASE_ANON_KEY === 'string'
-      && cfg.SUPABASE_ANON_KEY.length > 20
-      && !cfg.SUPABASE_ANON_KEY.includes('YOUR_SUPABASE_ANON_PUBLIC_KEY');
-
-    if (!validUrl || !validKey || !window.supabase || typeof window.supabase.createClient !== 'function') {
-      state.isConfigured = false;
-      if (els.configWarningText) {
-        els.configWarningText.textContent =
-          'Chưa cấu hình Supabase trong file config.js. Vui lòng cập nhật SUPABASE_URL và SUPABASE_ANON_KEY để kích hoạt xác thực tài khoản và lưu dữ liệu thực tế.';
-      }
-      showNotice('Hệ thống chưa được cấu hình thông tin Supabase trong config.js. Xem hướng dẫn cấu hình để kết nối.', 'error');
-      return;
-    }
-
-    state.supabase = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
-    state.isConfigured = true;
-    if (els.configWarningText) {
-      els.configWarningText.textContent =
-        'Đã kết nối tới dự án Supabase. Bạn có thể đăng ký, đăng nhập và đồng bộ tiến độ thực tế theo tài khoản.';
-    }
-  }
-
-  async function loadUserProgress() {
-    if (!state.supabase || !state.user) return;
-    const { data, error } = await state.supabase
-      .from('user_progress')
-      .select('display_name, streak, last_study_date, gems, completed_lessons, passed_tasks')
-      .eq('user_id', state.user.id)
-      .maybeSingle();
-
-    if (error) {
-      showNotice(`Không thể tải dữ liệu tiến độ từ máy chủ: ${error.message}`, 'error');
-      return;
-    }
-
-    if (data) {
-      state.profile = {
-        display_name: data.display_name || state.user.email || 'Học viên',
-        streak: Number(data.streak) || 0,
-        last_study_date: data.last_study_date || null,
-        gems: Number(data.gems) || 0,
-        completed_lessons: Array.isArray(data.completed_lessons) ? data.completed_lessons : [],
-        passed_tasks: Array.isArray(data.passed_tasks) ? data.passed_tasks : []
-      };
-    } else {
-      const fallbackName = state.user.user_metadata?.full_name || state.user.email || 'Học viên';
-      const { error: insertErr } = await state.supabase
-        .from('user_progress')
-        .insert({ user_id: state.user.id, display_name: fallbackName });
-      if (!insertErr) {
-        state.profile = {
-          display_name: fallbackName,
-          streak: 0,
-          last_study_date: null,
-          gems: 0,
-          completed_lessons: [],
-          passed_tasks: []
-        };
-      }
-    }
-
-    syncHeaderStats();
-    renderDashboard();
-    renderCurriculum();
-    renderExamSelector();
-    renderAccountPanel();
+    if (viewName === 'dashboard') renderDashboard();
+    if (viewName === 'curriculum') renderCurriculum();
+    if (viewName === 'exam') renderExamSelector();
+    if (viewName === 'account') renderAccountPanel();
   }
 
   function syncHeaderStats() {
@@ -326,7 +315,7 @@
 
     els.welcomeHeading.textContent = `Xin chào, ${state.profile.display_name}`;
     els.welcomeSubtext.textContent = state.profile.last_study_date
-      ? `Ngày học gần nhất được ghi nhận: ${state.profile.last_study_date}.`
+      ? `Ngày học gần nhất: ${state.profile.last_study_date} (đang lưu trên trình duyệt hiện tại).`
       : 'Bắt đầu bài học đầu tiên để ghi nhận chuỗi ngày học và tích lũy Gems.';
 
     els.dashStreak.textContent = `${state.profile.streak} ngày`;
@@ -369,7 +358,6 @@
       btn.addEventListener('click', () => {
         state.taskFilter = btn.dataset.openTaskFilter;
         switchView('curriculum');
-        renderCurriculum();
       });
     });
 
@@ -388,8 +376,8 @@
           const targetId = Number(chip.dataset.jumpLesson);
           if (isLessonUnlocked(targetId)) {
             state.currentLessonId = targetId;
+            state.selectedQuizOption = null;
             switchView('curriculum');
-            renderCurriculum();
           }
         });
       });
@@ -485,8 +473,7 @@
     els.nextLessonBtn.disabled = currentLesson.id >= ALL_LESSONS.length || !isLessonUnlocked(currentLesson.id + 1);
   }
 
-  async function handleCompleteCurrentLesson() {
-    if (!state.user || !state.supabase || state.isSubmitting) return;
+  function handleCompleteCurrentLesson() {
     const lesson = ALL_LESSONS.find((l) => l.id === state.currentLessonId);
     if (!lesson) return;
 
@@ -515,48 +502,26 @@
     els.practiceFeedback.textContent = `${practiceResult.message} Câu trả lời kiểm tra chính xác.`;
     els.practiceFeedback.classList.remove('hidden');
 
-    state.isSubmitting = true;
-    els.submitLessonBtn.disabled = true;
+    const completedSet = new Set(state.profile.completed_lessons || []);
+    completedSet.add(lesson.id);
+    state.profile.completed_lessons = [...completedSet];
 
-    try {
-      const { data, error } = await state.supabase.rpc('complete_lesson_and_reward', {
-        p_lesson_id: lesson.id,
-        p_gems_reward: 10
-      });
-
-      if (error) {
-        showNotice(`Không thể lưu tiến độ lên máy chủ: ${error.message}`, 'error');
-        return;
-      }
-
-      if (data) {
-        state.profile.streak = Number(data.streak ?? state.profile.streak);
-        state.profile.gems = Number(data.gems ?? state.profile.gems);
-        if (Array.isArray(data.completed_lessons)) {
-          state.profile.completed_lessons = data.completed_lessons;
-        }
-        const earned = Number(data.gems_added || 0);
-        if (earned > 0) {
-          showNotice(`Hoàn thành ${lesson.title}! Bạn nhận được +${earned} Gems và Streak hiện tại là ${state.profile.streak} ngày.`, 'success');
-        } else {
-          showNotice(`Đã xác nhận hoàn thành ${lesson.title} (bài học này đã được cộng thưởng trước đó, không cộng trùng Gems).`, 'success');
-        }
-      }
-
-      syncHeaderStats();
-      renderCurriculum();
-      renderDashboard();
-      renderExamSelector();
-    } finally {
-      state.isSubmitting = false;
-      els.submitLessonBtn.disabled = false;
+    const earned = applyDailyStreakAndReward(`lesson_${lesson.id}`, 10);
+    if (earned > 0) {
+      showNotice(`Hoàn thành ${lesson.title}! Bạn nhận được +${earned} Gems và Streak hiện tại là ${state.profile.streak} ngày.`, 'success');
+    } else {
+      showNotice(`Đã xác nhận hoàn thành ${lesson.title} (bài này đã được cộng Gems trước đó).`, 'success');
     }
+
+    syncHeaderStats();
+    renderCurriculum();
+    renderDashboard();
+    renderExamSelector();
   }
 
   function buildCumulativeExamQuestions(taskId) {
     const task = TASKS_META.find((t) => t.id === taskId);
     if (!task) return [];
-    // Luôn lấy từ Bài 1 đến hết phạm vi của Task (1..15, 1..30, 1..45, 1..60)
     const pool = ALL_LESSONS.filter((l) => l.id >= 1 && l.id <= task.endId);
     const totalQuestions = Math.min(12, Math.max(5, Math.floor(pool.length / 3)));
     const selected = [];
@@ -599,8 +564,7 @@
 
     els.examSelectorGrid.querySelectorAll('[data-start-exam]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const taskId = Number(btn.dataset.startExam);
-        openTaskExam(taskId);
+        openTaskExam(Number(btn.dataset.startExam));
       });
     });
   }
@@ -640,8 +604,8 @@
     els.examWorkspace.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  async function handleSubmitTaskExam() {
-    if (!state.user || !state.supabase || !state.activeExamTaskId || state.isSubmitting) return;
+  function handleSubmitTaskExam() {
+    if (!state.activeExamTaskId) return;
     const questions = state.activeExamQuestions;
     if (!questions.length) return;
 
@@ -675,153 +639,36 @@
       return;
     }
 
-    state.isSubmitting = true;
-    els.submitExamBtn.disabled = true;
+    const passedSet = new Set(state.profile.passed_tasks || []);
+    passedSet.add(state.activeExamTaskId);
+    state.profile.passed_tasks = [...passedSet];
 
-    try {
-      const { data, error } = await state.supabase.rpc('complete_task_exam', {
-        p_task_id: state.activeExamTaskId,
-        p_gems_reward: 50
-      });
+    const added = applyDailyStreakAndReward(`task_exam_${state.activeExamTaskId}`, 50);
+    els.examResultBox.className = 'feedback-box success';
+    els.examResultBox.textContent = added > 0
+      ? `Chúc mừng! Bạn đạt ${correctCount}/${questions.length} câu (${scorePercent}%), vượt qua kiểm tra Task ${state.activeExamTaskId} và nhận +${added} Gems.`
+      : `Chúc mừng! Bạn đạt ${correctCount}/${questions.length} câu (${scorePercent}%) và hoàn thành bài kiểm tra Task ${state.activeExamTaskId}.`;
+    els.examResultBox.classList.remove('hidden');
 
-      if (error) {
-        els.examResultBox.className = 'feedback-box error';
-        els.examResultBox.textContent = `Lỗi khi ghi nhận kết quả lên hệ thống: ${error.message}`;
-        els.examResultBox.classList.remove('hidden');
-        return;
-      }
-
-      if (data) {
-        state.profile.streak = Number(data.streak ?? state.profile.streak);
-        state.profile.gems = Number(data.gems ?? state.profile.gems);
-        if (Array.isArray(data.passed_tasks)) {
-          state.profile.passed_tasks = data.passed_tasks;
-        }
-      }
-
-      const added = Number(data?.gems_added || 0);
-      els.examResultBox.className = 'feedback-box success';
-      els.examResultBox.textContent = added > 0
-        ? `Chúc mừng! Bạn đạt ${correctCount}/${questions.length} câu (${scorePercent}%), vượt qua kiểm tra Task ${state.activeExamTaskId} và nhận +${added} Gems.`
-        : `Chúc mừng! Bạn đạt ${correctCount}/${questions.length} câu (${scorePercent}%) và hoàn thành bài kiểm tra Task ${state.activeExamTaskId}.`;
-      els.examResultBox.classList.remove('hidden');
-
-      syncHeaderStats();
-      renderDashboard();
-      renderCurriculum();
-      renderExamSelector();
-    } finally {
-      state.isSubmitting = false;
-      els.submitExamBtn.disabled = false;
-    }
+    syncHeaderStats();
+    renderDashboard();
+    renderCurriculum();
+    renderExamSelector();
   }
 
   function renderAccountPanel() {
-    if (!state.user) return;
-    els.accUserId.textContent = state.user.id || '—';
-    els.accEmail.textContent = state.user.email || '—';
-    const provider = state.user.app_metadata?.provider || 'email';
-    els.accProvider.textContent = provider;
-    els.accDisplayName.value = state.profile.display_name || '';
+    if (els.accUserId) els.accUserId.textContent = 'local-browser-session';
+    if (els.accEmail) els.accEmail.textContent = 'Chế độ học trực tiếp (không cần đăng nhập)';
+    if (els.accProvider) els.accProvider.textContent = 'Lưu cục bộ trên trình duyệt';
+    if (els.accDisplayName) els.accDisplayName.value = state.profile.display_name || 'Học viên';
+    if (els.updatePasswordForm) els.updatePasswordForm.classList.add('hidden');
+    if (els.logoutBtn) els.logoutBtn.textContent = 'Xóa dữ liệu tiến độ trên trình duyệt này';
   }
 
   function bindEvents() {
     els.navButtons.forEach((btn) => {
       btn.addEventListener('click', () => {
         switchView(btn.dataset.view);
-      });
-    });
-
-    els.authTabs.forEach((tabBtn) => {
-      tabBtn.addEventListener('click', () => {
-        const mode = tabBtn.dataset.authTab;
-        els.authTabs.forEach((t) => t.classList.toggle('active', t === tabBtn));
-        els.loginForm.classList.toggle('hidden', mode !== 'login');
-        els.registerForm.classList.toggle('hidden', mode !== 'register');
-        els.resetForm.classList.toggle('hidden', mode !== 'reset');
-        hideNotice();
-      });
-    });
-
-    els.loginForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (!state.isConfigured) {
-        showNotice('Vui lòng cấu hình Supabase trong config.js trước khi đăng nhập.', 'error');
-        return;
-      }
-      const email = els.loginEmail.value.trim();
-      const password = els.loginPassword.value;
-      const { error } = await state.supabase.auth.signInWithPassword({ email, password });
-      if (error) {
-        showNotice(`Đăng nhập thất bại: ${error.message}`, 'error');
-      } else {
-        hideNotice();
-      }
-    });
-
-    els.registerForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (!state.isConfigured) {
-        showNotice('Vui lòng cấu hình Supabase trong config.js trước khi đăng ký.', 'error');
-        return;
-      }
-      const fullName = els.registerName.value.trim();
-      const email = els.registerEmail.value.trim();
-      const password = els.registerPassword.value;
-
-      const { data, error } = await state.supabase.auth.signUp({
-        email,
-        password,
-        options: {
-          data: { full_name: fullName }
-        }
-      });
-
-      if (error) {
-        showNotice(`Đăng ký thất bại: ${error.message}`, 'error');
-        return;
-      }
-
-      if (data.user && !data.session) {
-        showNotice('Đăng ký thành công! Vui lòng kiểm tra hộp thư email để xác nhận tài khoản trước khi đăng nhập.', 'success');
-      } else {
-        showNotice('Đăng ký tài khoản thành công.', 'success');
-      }
-    });
-
-    els.resetForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (!state.isConfigured) {
-        showNotice('Vui lòng cấu hình Supabase trong config.js trước khi khôi phục mật khẩu.', 'error');
-        return;
-      }
-      const email = els.resetEmail.value.trim();
-      const { error } = await state.supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: window.location.href
-      });
-      if (error) {
-        showNotice(`Không thể gửi yêu cầu khôi phục mật khẩu: ${error.message}`, 'error');
-      } else {
-        showNotice('Đã gửi liên kết khôi phục mật khẩu tới email của bạn.', 'success');
-      }
-    });
-
-    els.oauthButtons.forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        if (!state.isConfigured) {
-          showNotice('Chưa cấu hình dự án Supabase trong config.js.', 'error');
-          return;
-        }
-        const provider = btn.dataset.provider;
-        const { error } = await state.supabase.auth.signInWithOAuth({
-          provider,
-          options: {
-            redirectTo: window.location.href
-          }
-        });
-        if (error) {
-          showNotice(`Không thể khởi tạo đăng nhập ${btn.textContent}: ${error.message}`, 'error');
-        }
       });
     });
 
@@ -838,8 +685,8 @@
         }
       }
       state.currentLessonId = nextId;
+      state.selectedQuizOption = null;
       switchView('curriculum');
-      renderCurriculum();
     });
 
     els.taskFilterBar.querySelectorAll('.filter-btn').forEach((btn) => {
@@ -888,88 +735,49 @@
 
     els.submitExamBtn.addEventListener('click', handleSubmitTaskExam);
 
-    els.updateProfileForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (!state.user || !state.supabase) return;
-      const newName = els.accDisplayName.value.trim();
-      if (!newName) return;
-
-      const { error } = await state.supabase
-        .from('user_progress')
-        .update({ display_name: newName, updated_at: new Date().toISOString() })
-        .eq('user_id', state.user.id);
-
-      if (error) {
-        showNotice(`Cập nhật tên thất bại: ${error.message}`, 'error');
-      } else {
+    if (els.updateProfileForm) {
+      els.updateProfileForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const newName = (els.accDisplayName.value || '').trim();
+        if (!newName) return;
         state.profile.display_name = newName;
+        saveLocalState(state.profile);
         renderDashboard();
-        showNotice('Đã cập nhật tên hiển thị thành công.', 'success');
-      }
-    });
-
-    els.updatePasswordForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (!state.user || !state.supabase) return;
-      const pwd = els.newAccountPassword.value;
-      const { error } = await state.supabase.auth.updateUser({ password: pwd });
-      if (error) {
-        showNotice(`Đổi mật khẩu thất bại: ${error.message}`, 'error');
-      } else {
-        els.newAccountPassword.value = '';
-        showNotice('Đã cập nhật mật khẩu tài khoản thành công.', 'success');
-      }
-    });
-
-    els.logoutBtn.addEventListener('click', async () => {
-      if (!state.supabase) return;
-      await state.supabase.auth.signOut();
-    });
-  }
-
-  async function bootstrap() {
-    bindEvents();
-    initSupabase();
-
-    if (!state.isConfigured || !state.supabase) {
-      els.authSection.classList.remove('hidden');
-      els.appWorkspace.classList.add('hidden');
-      return;
+        showNotice('Đã cập nhật tên hiển thị trên trình duyệt.', 'success');
+      });
     }
 
-    const { data: { session } } = await state.supabase.auth.getSession();
-    state.user = session?.user || null;
-
-    if (state.user) {
-      els.authSection.classList.add('hidden');
-      els.appWorkspace.classList.remove('hidden');
-      await loadUserProgress();
-    } else {
-      els.authSection.classList.remove('hidden');
-      els.appWorkspace.classList.add('hidden');
-    }
-
-    state.supabase.auth.onAuthStateChange(async (_event, sessionData) => {
-      state.user = sessionData?.user || null;
-      if (state.user) {
-        els.authSection.classList.add('hidden');
-        els.appWorkspace.classList.remove('hidden');
-        await loadUserProgress();
-        switchView(state.currentView);
-      } else {
+    if (els.logoutBtn) {
+      els.logoutBtn.addEventListener('click', () => {
         state.profile = {
           display_name: 'Học viên',
           streak: 0,
           last_study_date: null,
           gems: 0,
           completed_lessons: [],
-          passed_tasks: []
+          passed_tasks: [],
+          rewarded_keys: []
         };
+        saveLocalState(state.profile);
+        state.currentLessonId = 1;
+        state.selectedQuizOption = null;
         syncHeaderStats();
-        els.authSection.classList.remove('hidden');
-        els.appWorkspace.classList.add('hidden');
-      }
-    });
+        renderDashboard();
+        renderCurriculum();
+        renderExamSelector();
+        renderAccountPanel();
+        showNotice('Đã đặt lại toàn bộ tiến độ cục bộ về 0.', 'success');
+      });
+    }
+  }
+
+  function bootstrap() {
+    bindEvents();
+    if (els.authSection) els.authSection.classList.add('hidden');
+    if (els.appWorkspace) els.appWorkspace.classList.remove('hidden');
+    hideNotice();
+    syncHeaderStats();
+    switchView('dashboard');
   }
 
   bootstrap();
